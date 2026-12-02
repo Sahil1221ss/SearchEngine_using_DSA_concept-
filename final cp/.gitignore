@@ -1,0 +1,23 @@
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Large raw downloaded dataset (excluded)
+data/raw/*
+
+# Keep processed datasets and search indexes
+
+# Keep folder structure
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/index/.gitkeep
+
+# VS Code settings
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db

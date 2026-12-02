@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Academic Search Engine</title>
+
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <h1>Academic Search Engine</h1>
+        <p>Discover research papers from 10,000 academic publications.</p>
+      </header>
+
+      <form method="POST" action="/" class="search-box" id="search-form">
+        <div class="search-input-wrap">
+          <input
+            type="text"
+            id="search-input"
+            name="query"
+            placeholder='Search topics, Boolean (AND/OR/NOT), or "exact phrase"...'
+            value="{{ query }}"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-controls="autocomplete-list"
+            required
+          />
+          <ul
+            id="autocomplete-list"
+            class="autocomplete-list"
+            role="listbox"
+            hidden
+          ></ul>
+        </div>
+
+        <button type="submit">Search</button>
+      </form>
+
+      <p class="search-tips">
+        Try: <code>machine AND learning</code>, <code>(deep OR neural) NOT vision</code>, or <code>"machine learning algorithms"</code>
+      </p>
+
+      {% if query %}
+        {% if did_you_mean %}
+        <div class="did-you-mean">
+          Did you mean:
+          <a href="{{ url_for('home', query=did_you_mean) }}" class="did-you-mean-link">{{ did_you_mean }}</a>?
+          {% if spelling_suggestions %}
+            <span class="did-you-mean-detail">
+              ({% for s in spelling_suggestions %}{{ s.original }} &rarr; {{ s.suggestion }}{% if not loop.last %}, {% endif %}{% endfor %})
+            </span>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if error %}
+        <div class="query-alert" role="alert">{{ error }}</div>
+        {% else %}
+        <div class="results-header-row">
+          <h2 class="results-heading">Search Results for: {{ query }}</h2>
+          {% if query_mode == "boolean" %}
+            <span class="mode-badge">Boolean Query</span>
+          {% elif query_mode == "phrase" %}
+            <span class="mode-badge">Exact Phrase (KMP)</span>
+          {% elif query_mode == "boolean_phrase" %}
+            <span class="mode-badge">Boolean + Exact Phrase</span>
+          {% endif %}
+        </div>
+
+        {% if query_mode != "keyword" and total_matches > results|length %}
+        <p class="results-count">Showing top {{ results|length }} of {{ total_matches }} matching papers</p>
+        {% else %}
+        <p class="results-count">{{ results|length }} papers displayed</p>
+        {% endif %}
+
+        {% if results %} {% for paper in results %}
+
+        <div class="result-card">
+          <h3>{{ paper.rank }}. {{ paper.title }}</h3>
+
+          <p><strong>Authors:</strong> {{ paper.authors }}</p>
+
+          <p><strong>Year:</strong> {{ paper.year }}</p>
+
+          <p><strong>Citations:</strong> {{ paper.citations }}</p>
+
+          <a
+            class="view-paper"
+            href="{{ paper.doi if paper.doi and paper.doi.startswith('http') else paper.paper_id }}"
+            target="_blank"
+            rel="noopener"
+            >View paper &rarr;</a
+          >
+        </div>
+
+        {% endfor %} {% else %}
+
+        <div class="no-results">
+          No research papers found. Try another keyword{% if did_you_mean %} or click the suggested spelling above{% endif %}.
+        </div>
+
+        {% endif %}
+        {% endif %}
+      {% endif %}
+            <!-- Citation Path Finder -->
+        <section class="cp-section" id="citation-finder">
+
+            <div class="cp-header">
+                <h2>Citation Path Finder</h2>
+                <p>
+                    Pick two papers and see how the first one leads to the second
+                    through citations: it cites a paper, which cites another paper,
+                    and so on.
+                </p>
+            </div>
+
+            <form method="POST" action="/citation-path#citation-finder" class="cp-form">
+
+                <div class="cp-fields">
+
+                    <div class="cp-field">
+                        <label for="source">From (source paper)</label>
+                        <input
+                            type="text"
+                            id="source"
+                            name="source"
+                            list="paper-list"
+                            value="{{ selected_source }}"
+                            placeholder="Type a few words of the title..."
+                            autocomplete="off"
+                            required
+                        >
+                    </div>
+
+                    <button type="button" class="cp-swap" onclick="swapPapers()"
+                            title="Swap source and destination">Swap</button>
+
+                    <div class="cp-field">
+                        <label for="destination">To (destination paper)</label>
+                        <input
+                            type="text"
+                            id="destination"
+                            name="destination"
+                            list="paper-list"
+                            value="{{ selected_destination }}"
+                            placeholder="Type a few words of the title..."
+                            autocomplete="off"
+                            required
+                        >
+                    </div>
+
+                </div>
+
+                <datalist id="paper-list">
+                    {% for paper in paper_options %}
+                        <option value="{{ paper.label }}"></option>
+                    {% endfor %}
+                </datalist>
+
+                <p class="cp-hint">
+                    Type a few words, then click a paper in the suggestion list
+                    (each suggestion ends with its paper ID).
+                </p>
+
+                <button type="submit" class="cp-submit">Find citation path</button>
+
+            </form>
+
+            <script>
+                function swapPapers() {
+                    var source = document.getElementById("source");
+                    var destination = document.getElementById("destination");
+                    var saved = source.value;
+                    source.value = destination.value;
+                    destination.value = saved;
+                }
+            </script>
+
+            {% if citation_error %}
+                <div class="cp-alert">{{ citation_error }}</div>
+            {% endif %}
+
+            {% if citation_path %}
+                {% set steps = citation_path.papers %}
+
+                <div class="cp-result">
+
+                    <div class="cp-summary">
+                        <div class="cp-stat">
+                            <strong>{{ steps|length - 1 }}</strong>
+                            <span>Citation hops</span>
+                        </div>
+                        <div class="cp-stat">
+                            <strong>{{ steps|length }}</strong>
+                            <span>Papers on the path</span>
+                        </div>
+                        <div class="cp-stat">
+                            <strong>{{ "%.3f"|format(citation_path.total_cost) }}</strong>
+                            <span>Total cost</span>
+                        </div>
+                    </div>
+
+                    <div class="cp-explain">
+                        <strong>How to read this.</strong>
+                        Each arrow means "cites": the paper above cites the paper below it.
+                        Every hop costs 1 / (1 + ln(1 + c)), where c is the number of papers
+                        in this collection that cite the paper being reached. Well-cited papers
+                        are cheap stepping stones, so the cheapest path is not always the
+                        shortest one.
+                    </div>
+
+                    {% if steps|length == 1 %}
+                        <div class="cp-alert cp-info">
+                            The source and the destination are the same paper, so no hops are needed.
+                        </div>
+                    {% endif %}
+
+                    <div class="cp-chain">
+
+                        {% for paper in steps %}
+
+                            <div class="cp-step">
+
+                                <div class="cp-marker">
+                                    <div class="cp-dot">{{ loop.index }}</div>
+                                </div>
+
+                                <div class="cp-card {% if loop.first %}is-source{% elif loop.last %}is-destination{% endif %}">
+
+                                    {% if loop.first %}<span class="cp-tag cp-tag-source">Source</span>{% endif %}
+                                    {% if loop.last %}<span class="cp-tag cp-tag-destination">Destination</span>{% endif %}
+
+                                    <h3>{{ paper.title }}</h3>
+
+                                    {% set names = (paper.authors or '').split('; ') | select | list %}
+
+                                    <p class="cp-meta">
+                                        {% if names %}
+                                            {{ names[:3] | join(', ') }}{% if names|length > 3 %} et al.{% endif %}
+                                        {% else %}
+                                            Unknown authors
+                                        {% endif %}
+                                    </p>
+
+                                    <p class="cp-meta">
+                                        {{ paper.year }}
+                                        &middot; {{ "{:,}".format(paper.citations | int) }} citations
+                                        &middot; ID {{ paper.paper_id.split('/')[-1] }}
+                                        {% if paper.doi and paper.doi.startswith('http') %}
+                                            &middot; <a class="cp-doi" href="{{ paper.doi }}"
+                                                        target="_blank" rel="noopener">View paper</a>
+                                        {% endif %}
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            {% if not loop.last %}
+                                <div class="cp-link">
+                                    <div class="cp-marker"><div class="cp-line"></div></div>
+                                    <span class="cp-pill">cites &darr;</span>
+                                </div>
+                            {% endif %}
+
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+    </div>
+
+    <script>
+      (function () {
+        var input = document.getElementById("search-input");
+        var list = document.getElementById("autocomplete-list");
+        if (!input || !list) return;
+
+        var debounceTimer = null;
+        var activeController = null;
+        var currentItems = [];
+        var activeIndex = -1;
+
+        function hideSuggestions() {
+          list.innerHTML = "";
+          list.hidden = true;
+          currentItems = [];
+          activeIndex = -1;
+        }
+
+        function applySuggestion(value) {
+          input.value = value;
+          hideSuggestions();
+          input.focus();
+        }
+
+        function renderSuggestions(suggestions, completions) {
+          list.innerHTML = "";
+          activeIndex = -1;
+          currentItems = [];
+
+          if (!suggestions || suggestions.length === 0) {
+            list.hidden = true;
+            return;
+          }
+
+          suggestions.forEach(function (word, idx) {
+            var fullValue =
+              completions && completions[idx] ? completions[idx] : word;
+            var li = document.createElement("li");
+            li.className = "autocomplete-item";
+            li.setAttribute("role", "option");
+            li.textContent = word;
+            li.addEventListener("mousedown", function (event) {
+              event.preventDefault();
+              applySuggestion(fullValue);
+            });
+            list.appendChild(li);
+            currentItems.push({ el: li, value: fullValue });
+          });
+
+          list.hidden = false;
+        }
+
+        function setActive(index) {
+          currentItems.forEach(function (item, idx) {
+            item.el.classList.toggle("is-active", idx === index);
+          });
+          activeIndex = index;
+        }
+
+        input.addEventListener("input", function () {
+          var q = input.value;
+          if (debounceTimer) clearTimeout(debounceTimer);
+
+          if (!q.trim()) {
+            if (activeController) activeController.abort();
+            hideSuggestions();
+            return;
+          }
+
+          debounceTimer = setTimeout(function () {
+            if (activeController) activeController.abort();
+            activeController = new AbortController();
+
+            fetch("/autocomplete?q=" + encodeURIComponent(q), {
+              signal: activeController.signal,
+            })
+              .then(function (resp) {
+                if (!resp.ok) throw new Error("Autocomplete request failed");
+                return resp.json();
+              })
+              .then(function (data) {
+                renderSuggestions(data.suggestions || [], data.completions || []);
+              })
+              .catch(function (err) {
+                if (err.name !== "AbortError") {
+                  hideSuggestions();
+                }
+              });
+          }, 120);
+        });
+
+        input.addEventListener("keydown", function (event) {
+          if (list.hidden || currentItems.length === 0) return;
+
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            var next = (activeIndex + 1) % currentItems.length;
+            setActive(next);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            var prev =
+              activeIndex <= 0 ? currentItems.length - 1 : activeIndex - 1;
+            setActive(prev);
+          } else if (event.key === "Enter" && activeIndex >= 0) {
+            event.preventDefault();
+            applySuggestion(currentItems[activeIndex].value);
+          } else if (event.key === "Escape") {
+            hideSuggestions();
+          }
+        });
+
+        document.addEventListener("click", function (event) {
+          if (!list.contains(event.target) && event.target !== input) {
+            hideSuggestions();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

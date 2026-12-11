@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Academic Search Engine</title>
+
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <h1>Academic Search Engine</h1>
+        <p>Discover research papers from 10,000 academic publications.</p>
+      </header>
+
+      <form method="POST" action="/" class="search-box">
+        <input
+          type="text"
+          name="query"
+          placeholder="Search research topics..."
+          value="{{ query }}"
+          required
+        />
+
+        <button type="submit">Search</button>
+      </form>
+
+      {% if query %} {% if error %}
+      <div class="no-results">{{ error }}</div>
+      {% endif %}
+
+      <h2 class="results-heading">Search Results for: {{ query }}</h2>
+
+      <p>{{ results|length }} papers displayed</p>
+
+      {% if results %} {% for paper in results %}
+
+      <div class="result-card">
+        <h3>{{ paper.rank }}. {{ paper.title }}</h3>
+
+        <p><strong>Authors:</strong> {{ paper.authors }}</p>
+
+        <p><strong>Year:</strong> {{ paper.year }}</p>
+
+                <p><strong>Citations:</strong> {{ paper.citations }}</p>
+
+        <a
+          class="view-paper"
+          href="{{ paper.doi if paper.doi and paper.doi.startswith('http') else paper.paper_id }}"
+          target="_blank"
+          rel="noopener"
+          >View paper &rarr;</a
+        >
+      </div>
+
+      {% endfor %} {% else %}
+
+      <div class="no-results">
+        No research papers found. Try another keyword.
+      </div>
+
+      {% endif %} {% endif %}
+            <!-- Citation Path Finder -->
+        <section class="cp-section" id="citation-finder">
+
+            <div class="cp-header">
+                <h2>Citation Path Finder</h2>
+                <p>
+                    Pick two papers and see how the first one leads to the second
+                    through citations: it cites a paper, which cites another paper,
+                    and so on.
+                </p>
+            </div>
+
+            <form method="POST" action="/citation-path#citation-finder" class="cp-form">
+
+                <div class="cp-fields">
+
+                    <div class="cp-field">
+                        <label for="source">From (source paper)</label>
+                        <input
+                            type="text"
+                            id="source"
+                            name="source"
+                            list="paper-list"
+                            value="{{ selected_source }}"
+                            placeholder="Type a few words of the title..."
+                            autocomplete="off"
+                            required
+                        >
+                    </div>
+
+                    <button type="button" class="cp-swap" onclick="swapPapers()"
+                            title="Swap source and destination">Swap</button>
+
+                    <div class="cp-field">
+                        <label for="destination">To (destination paper)</label>
+                        <input
+                            type="text"
+                            id="destination"
+                            name="destination"
+                            list="paper-list"
+                            value="{{ selected_destination }}"
+                            placeholder="Type a few words of the title..."
+                            autocomplete="off"
+                            required
+                        >
+                    </div>
+
+                </div>
+
+                <datalist id="paper-list">
+                    {% for paper in paper_options %}
+                        <option value="{{ paper.label }}"></option>
+                    {% endfor %}
+                </datalist>
+
+                <p class="cp-hint">
+                    Type a few words, then click a paper in the suggestion list
+                    (each suggestion ends with its paper ID).
+                </p>
+
+                <button type="submit" class="cp-submit">Find citation path</button>
+
+            </form>
+
+            <script>
+                function swapPapers() {
+                    var source = document.getElementById("source");
+                    var destination = document.getElementById("destination");
+                    var saved = source.value;
+                    source.value = destination.value;
+                    destination.value = saved;
+                }
+            </script>
+
+            {% if citation_error %}
+                <div class="cp-alert">{{ citation_error }}</div>
+            {% endif %}
+
+            {% if citation_path %}
+                {% set steps = citation_path.papers %}
+
+                <div class="cp-result">
+
+                    <div class="cp-summary">
+                        <div class="cp-stat">
+                            <strong>{{ steps|length - 1 }}</strong>
+                            <span>Citation hops</span>
+                        </div>
+                        <div class="cp-stat">
+                            <strong>{{ steps|length }}</strong>
+                            <span>Papers on the path</span>
+                        </div>
+                        <div class="cp-stat">
+                            <strong>{{ "%.3f"|format(citation_path.total_cost) }}</strong>
+                            <span>Total cost</span>
+                        </div>
+                    </div>
+
+                    <div class="cp-explain">
+                        <strong>How to read this.</strong>
+                        Each arrow means "cites": the paper above cites the paper below it.
+                        Every hop costs 1 / (1 + ln(1 + c)), where c is the number of papers
+                        in this collection that cite the paper being reached. Well-cited papers
+                        are cheap stepping stones, so the cheapest path is not always the
+                        shortest one.
+                    </div>
+
+                    {% if steps|length == 1 %}
+                        <div class="cp-alert cp-info">
+                            The source and the destination are the same paper, so no hops are needed.
+                        </div>
+                    {% endif %}
+
+                    <div class="cp-chain">
+
+                        {% for paper in steps %}
+
+                            <div class="cp-step">
+
+                                <div class="cp-marker">
+                                    <div class="cp-dot">{{ loop.index }}</div>
+                                </div>
+
+                                <div class="cp-card {% if loop.first %}is-source{% elif loop.last %}is-destination{% endif %}">
+
+                                    {% if loop.first %}<span class="cp-tag cp-tag-source">Source</span>{% endif %}
+                                    {% if loop.last %}<span class="cp-tag cp-tag-destination">Destination</span>{% endif %}
+
+                                    <h3>{{ paper.title }}</h3>
+
+                                    {% set names = (paper.authors or '').split('; ') | select | list %}
+
+                                    <p class="cp-meta">
+                                        {% if names %}
+                                            {{ names[:3] | join(', ') }}{% if names|length > 3 %} et al.{% endif %}
+                                        {% else %}
+                                            Unknown authors
+                                        {% endif %}
+                                    </p>
+
+                                    <p class="cp-meta">
+                                        {{ paper.year }}
+                                        &middot; {{ "{:,}".format(paper.citations | int) }} citations
+                                        &middot; ID {{ paper.paper_id.split('/')[-1] }}
+                                        {% if paper.doi and paper.doi.startswith('http') %}
+                                            &middot; <a class="cp-doi" href="{{ paper.doi }}"
+                                                        target="_blank" rel="noopener">View paper</a>
+                                        {% endif %}
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            {% if not loop.last %}
+                                <div class="cp-link">
+                                    <div class="cp-marker"><div class="cp-line"></div></div>
+                                    <span class="cp-pill">cites &darr;</span>
+                                </div>
+                            {% endif %}
+
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+            {% endif %}
+
+        </section>
+    </div>
+  </body>
+</html>
